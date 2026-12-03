@@ -6,6 +6,14 @@ from datetime import datetime
 import gspread
 from google.oauth2.service_account import Credentials
 import os
+import json
+
+# Google Sheets setup
+creds_json = os.getenv("GOOGLE_CREDENTIALS")
+creds_dict = json.loads(creds_json)
+creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
+client = gspread.authorize(creds)
+sheet = client.open_by_key(SPREADSHEET_ID).sheet1
 
 load_dotenv()
 
