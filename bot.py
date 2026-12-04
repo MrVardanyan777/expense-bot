@@ -17,7 +17,8 @@ creds_json = os.getenv("GOOGLE_CREDENTIALS")
 creds_dict = json.loads(creds_json)
 creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
 client = gspread.authorize(creds)
-sheet = client.open_by_key(SPREADSHEET_ID).sheet1
+spreadsheet = client.open_by_key(SPREADSHEET_ID)
+sheet = spreadsheet.sheet1
 
 keyboard = ReplyKeyboardMarkup(
     [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")]],
@@ -69,6 +70,28 @@ def log_to_sheet(expense):
 
     row = [date, time, expense["category"], expense["amount"], expense["note"]]
     sheet.append_row(row)
+
+    # Get the index of the row we just added
+    row_index = len(sheet.get_all_values()) - 1  # 0-based, header is 0
+    color = get_category_color(expense["category"])
+
+    spreadsheet.batch_update({
+        "requests": [{
+            "repeatCell": {
+                "range": {
+                    "sheetId": sheet.id,
+                    "startRowIndex": row_index,
+                    "endRowIndex": row_index + 1
+                },
+                "cell": {
+                    "userEnteredFormat": {
+                        "backgroundColor": color
+                    }
+                },
+                "fields": "userEnteredFormat.backgroundColor"
+            }
+        }]
+    })
 
 
 async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
