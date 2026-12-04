@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from telegram import Update, ReplyKeyboardMarkup
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, filters, ContextTypes
 from datetime import datetime
 from google.oauth2.service_account import Credentials
@@ -19,17 +19,20 @@ creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
 client = gspread.authorize(creds)
 sheet = client.open_by_key(SPREADSHEET_ID).sheet1
 
+keyboard = ReplyKeyboardMarkup(
+    [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")]],
+    resize_keyboard=True,
+    is_persistent=True
+)
+
 
 def get_today_rows():
-    """Return all rows from the sheet that match today's date."""
     today = datetime.now().strftime("%Y-%m-%d")
     all_rows = sheet.get_all_values()
-    # Skip header row, filter by date column (index 0)
     return [row for row in all_rows[1:] if row[0] == today]
 
 
 def get_daily_total():
-    """Sum the amount column for all of today's rows."""
     rows = get_today_rows()
     total = sum(float(row[3]) for row in rows if row[3])
     return total
@@ -68,12 +71,54 @@ def log_to_sheet(expense):
     sheet.append_row(row)
 
 
+async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        total = get_daily_total()
+        rows = get_today_rows()
+        await update.message.reply_text(
+            f"📅 Today's spending summary\n"
+            f"Transactions: {len(rows)}\n"
+            f"Total: {total:,.0f} AMD",
+            reply_markup=keyboard
+        )
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
+
+
+async def last5(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        rows = get_today_rows()
+        if not rows:
+            await update.message.reply_text("No transactions logged today.", reply_markup=keyboard)
+            return
+
+        recent = rows[-5:]
+        lines = []
+        for row in reversed(recent):
+            time, category, amount, note = row[1], row[2], row[3], row[4]
+            note_part = f" — {note}" if note else ""
+            lines.append(f"🕐 {time} | {category} | {float(amount):,.0f} AMD{note_part}")
+
+        reply = "🧾 Last 5 transactions today:\n\n" + "\n".join(lines)
+        await update.message.reply_text(reply, reply_markup=keyboard)
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
+
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
+
+    if text == "📅 Today":
+        await today_summary(update, context)
+        return
+    if text == "🧾 Last 5":
+        await last5(update, context)
+        return
+
     expense, error = parse_expense(text)
 
     if error:
-        await update.message.reply_text(f"⚠️ {error}")
+        await update.message.reply_text(f"⚠️ {error}", reply_markup=keyboard)
         return
 
     try:
@@ -87,50 +132,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         reply = f"❌ Parsed but failed to save: {str(e)}"
 
-    await update.message.reply_text(reply)
-
-
-async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/today — show total spent today."""
-    try:
-        total = get_daily_total()
-        rows = get_today_rows()
-        await update.message.reply_text(
-            f"📅 Today's spending summary\n"
-            f"Transactions: {len(rows)}\n"
-            f"Total: {total:,.0f} AMD"
-        )
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error: {str(e)}")
-
-
-async def last5(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/last5 — show last 5 transactions today."""
-    try:
-        rows = get_today_rows()
-        if not rows:
-            await update.message.reply_text("No transactions logged today.")
-            return
-
-        recent = rows[-5:]  # Last 5 rows
-        lines = []
-        for row in reversed(recent):  # Most recent first
-            time, category, amount, note = row[1], row[2], row[3], row[4]
-            note_part = f" — {note}" if note else ""
-            lines.append(f"🕐 {time} | {category} | {float(amount):,.0f} AMD{note_part}")
-
-        reply = "🧾 Last 5 transactions today:\n\n" + "\n".join(lines)
-        await update.message.reply_text(reply)
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error: {str(e)}")
-
-
-# Persistent keyboard shown at the bottom of the chat
-keyboard = ReplyKeyboardMarkup(
-    [["Today", "Last 5 logs"]],
-    resize_keyboard=True,
-    is_persistent=True
-)
+    await update.message.reply_text(reply, reply_markup=keyboard)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
