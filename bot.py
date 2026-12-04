@@ -127,7 +127,7 @@ async def last5(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # Persistent keyboard shown at the bottom of the chat
 keyboard = ReplyKeyboardMarkup(
-    [["/today", "/last5"]],
+    [["Today", "Last 5 logs"]],
     resize_keyboard=True,
     is_persistent=True
 )
