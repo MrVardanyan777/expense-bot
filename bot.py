@@ -20,11 +20,30 @@ client = gspread.authorize(creds)
 spreadsheet = client.open_by_key(SPREADSHEET_ID)
 sheet = spreadsheet.sheet1
 
+# Color palette for auto-coloring rows by category
+PALETTE = [
+    {"red": 1.0,  "green": 0.85, "blue": 0.4},
+    {"red": 0.68, "green": 0.92, "blue": 0.68},
+    {"red": 0.68, "green": 0.85, "blue": 1.0},
+    {"red": 1.0,  "green": 0.6,  "blue": 0.6},
+    {"red": 0.85, "green": 0.7,  "blue": 1.0},
+    {"red": 1.0,  "green": 0.93, "blue": 0.68},
+    {"red": 1.0,  "green": 0.75, "blue": 0.6},
+    {"red": 0.6,  "green": 0.9,  "blue": 0.9},
+    {"red": 0.9,  "green": 0.75, "blue": 0.85},
+    {"red": 0.75, "green": 0.85, "blue": 0.75},
+]
+
 keyboard = ReplyKeyboardMarkup(
     [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")]],
     resize_keyboard=True,
     is_persistent=True
 )
+
+
+def get_category_color(category):
+    index = hash(category.lower()) % len(PALETTE)
+    return PALETTE[index]
 
 
 def get_today_rows():
@@ -71,8 +90,8 @@ def log_to_sheet(expense):
     row = [date, time, expense["category"], expense["amount"], expense["note"]]
     sheet.append_row(row)
 
-    # Get the index of the row we just added
-    row_index = len(sheet.get_all_values()) - 1  # 0-based, header is 0
+    # Apply color to the new row
+    row_index = len(sheet.get_all_values()) - 1
     color = get_category_color(expense["category"])
 
     spreadsheet.batch_update({
