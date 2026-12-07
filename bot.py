@@ -172,6 +172,51 @@ def update_monthly_summary():
         ]
     })
 
+def update_daily_total_column():
+    """Write today's total only on the last transaction row of today."""
+    all_rows = sheet.get_all_values()
+    data_rows = all_rows[1:]
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    running_total = 0
+    last_row_number = None
+    prev_last_row_number = None
+
+    for i, row in enumerate(data_rows):
+        if len(row) < 4 or row[0].strip() != today:
+            continue
+        try:
+            amount = float(row[3])
+        except ValueError:
+            amount = 0.0
+
+        running_total += amount
+        prev_last_row_number = last_row_number
+        last_row_number = i + 2  # 1-based + skip header
+
+    if last_row_number is None:
+        return
+
+    updates = []
+
+    # Clear previous last row's total if it moved
+    if prev_last_row_number and prev_last_row_number != last_row_number:
+        updates.append({
+            "range": f"F{prev_last_row_number}",
+            "values": [[""]]
+        })
+
+    # Write total on current last row
+    updates.append({
+        "range": f"F{last_row_number}",
+        "values": [[running_total]]
+    })
+
+    sheet.spreadsheet.values_batch_update({
+        "valueInputOption": "RAW",
+        "data": updates
+    })
+
 def get_today_rows():
     today = datetime.now().strftime("%Y-%m-%d")
     all_rows = sheet.get_all_values()
@@ -242,7 +287,8 @@ def log_to_sheet(expense):
     update_category_validation(expense["category"])
     # Refresh monthly summary tab
     update_monthly_summary()
-
+    # Update running daily total column
+    update_daily_total_column()
 
 async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
