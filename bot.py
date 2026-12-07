@@ -498,6 +498,11 @@ async def confirm_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("pending_delete_row", None)
         await update.message.reply_text("Cancelled. Nothing was deleted.", reply_markup=keyboard)
 
+async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"Your chat ID: `{update.effective_chat.id}`")
+
+app.add_handler(CommandHandler("myid", get_id))
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
