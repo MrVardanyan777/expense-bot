@@ -10,6 +10,8 @@ import gspread
 import os
 import json
 import hashlib
+from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, filters, ContextTypes
+import pytz
 
 TOKEN = os.getenv("TOKEN")
 SPREADSHEET_ID = os.getenv("SPREADSHEET_ID")
@@ -498,6 +500,47 @@ async def confirm_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("pending_delete_row", None)
         await update.message.reply_text("Cancelled. Nothing was deleted.", reply_markup=keyboard)
 
+async def send_daily_summary(context: ContextTypes.DEFAULT_TYPE):
+    """Scheduled job — sends daily summary at 23:00 Yerevan time."""
+    try:
+        chat_id = os.getenv("CHAT_ID")
+        current_month = datetime.now().strftime("%Y-%m")
+        today = datetime.now().strftime("%Y-%m-%d")
+
+        all_rows = sheet.get_all_values()
+        data_rows = all_rows[1:]
+
+        today_rows = [row for row in data_rows if len(row) >= 4 and row[0].strip() == today]
+
+        if not today_rows:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="🌙 No expenses logged today."
+            )
+            return
+
+        totals = {}
+        for row in today_rows:
+            category = row[2].strip().lower()
+            try:
+                amount = float(row[3])
+            except ValueError:
+                continue
+            totals[category] = totals.get(category, 0) + amount
+
+        sorted_totals = sorted(totals.items(), key=lambda x: x[1], reverse=True)
+        grand_total = sum(totals.values())
+
+        lines = [f"🌙 Daily Summary — {datetime.now().strftime('%d %b %Y')}\n"]
+        for category, amount in sorted_totals:
+            percentage = (amount / grand_total * 100) if grand_total > 0 else 0
+            lines.append(f"• {category}: {amount:,.0f} AMD ({percentage:.1f}%)")
+        lines.append(f"\n💰 Total spent today: {grand_total:,.0f} AMD")
+
+        await context.bot.send_message(chat_id=chat_id, text="\n".join(lines))
+    except Exception as e:
+        print(f"Daily summary error: {str(e)}")
+
 async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"Your chat ID: `{update.effective_chat.id}`")
 
@@ -554,6 +597,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 app = ApplicationBuilder().token(TOKEN).build()
+
+# Schedule daily summary at 23:00 Yerevan time
+yerevan_tz = pytz.timezone("Asia/Yerevan")
+app.job_queue.run_daily(
+    send_daily_summary,
+    time=datetime.strptime("23:00", "%H:%M").replace(tzinfo=yerevan_tz).timetz()
+)
+
 app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("today", today_summary))
 app.add_handler(CommandHandler("last5", last5))
