@@ -92,6 +92,85 @@ def update_category_validation(new_category):
         }]
     })
 
+def update_monthly_summary():
+    """Refresh the Monthly Summary tab with current month's data."""
+    existing_sheets = [s.title for s in spreadsheet.worksheets()]
+    if "Monthly Summary" not in existing_sheets:
+        summary_sheet = spreadsheet.add_worksheet(title="Monthly Summary", rows=100, cols=5)
+    else:
+        summary_sheet = spreadsheet.worksheet("Monthly Summary")
+        summary_sheet.clear()
+
+    all_rows = sheet.get_all_values()
+    data_rows = all_rows[1:]
+
+    current_month = datetime.now().strftime("%Y-%m")
+    month_rows = [row for row in data_rows if row[0].startswith(current_month)]
+
+    totals = {}
+    for row in month_rows:
+        if len(row) < 4:
+            continue
+        category = row[2].strip().lower()
+        try:
+            amount = float(row[3])
+        except ValueError:
+            continue
+        totals[category] = totals.get(category, 0) + amount
+
+    sorted_totals = sorted(totals.items(), key=lambda x: x[1], reverse=True)
+    grand_total = sum(totals.values())
+
+    month_label = datetime.now().strftime("%B %Y")
+    output = []
+    output.append([f"Monthly Summary — {month_label}", "", "", "", ""])
+    output.append([""])
+    output.append(["Category", "Amount (AMD)", "% of Total", "", ""])
+
+    for category, amount in sorted_totals:
+        percentage = (amount / grand_total * 100) if grand_total > 0 else 0
+        output.append([category, amount, f"{percentage:.1f}%", "", ""])
+
+    output.append([""])
+    output.append(["TOTAL", grand_total, "100%", "", ""])
+
+    summary_sheet.update("A1", output)
+
+    spreadsheet.batch_update({
+        "requests": [
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": summary_sheet.id,
+                        "startRowIndex": 0,
+                        "endRowIndex": 1
+                    },
+                    "cell": {
+                        "userEnteredFormat": {
+                            "textFormat": {"bold": True},
+                            "backgroundColor": {"red": 1.0, "green": 0.85, "blue": 0.4}
+                        }
+                    },
+                    "fields": "userEnteredFormat.textFormat.bold,userEnteredFormat.backgroundColor"
+                }
+            },
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": summary_sheet.id,
+                        "startRowIndex": 2,
+                        "endRowIndex": 3
+                    },
+                    "cell": {
+                        "userEnteredFormat": {
+                            "textFormat": {"bold": True}
+                        }
+                    },
+                    "fields": "userEnteredFormat.textFormat.bold"
+                }
+            }
+        ]
+    })
 
 def get_today_rows():
     today = datetime.now().strftime("%Y-%m-%d")
@@ -161,6 +240,8 @@ def log_to_sheet(expense):
 
     # Update dropdown validation with new category if needed
     update_category_validation(expense["category"])
+    # Refresh monthly summary tab
+    update_monthly_summary()
 
 
 async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
