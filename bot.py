@@ -501,8 +501,6 @@ async def confirm_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"Your chat ID: `{update.effective_chat.id}`")
 
-app.add_handler(CommandHandler("myid", get_id))
-
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
@@ -563,6 +561,7 @@ app.add_handler(CommandHandler("week", week_summary))
 app.add_handler(CommandHandler("month", month_summary))
 app.add_handler(CommandHandler("categories", categories))
 app.add_handler(CommandHandler("undo", undo_last))
+app.add_handler(CommandHandler("myid", get_id))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Bot is running...")
