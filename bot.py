@@ -47,7 +47,10 @@ PALETTE = [
 ]
 
 keyboard = ReplyKeyboardMarkup(
-    [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5"), KeyboardButton("📆 This Week")]],
+    [
+        [KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")],
+        [KeyboardButton("📆 This Week"), KeyboardButton("🗓 This Month")]
+    ],
     resize_keyboard=True,
     is_persistent=True
 )
@@ -368,6 +371,47 @@ async def week_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
 
+async def month_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/month — show total spent this month broken down by category."""
+    try:
+        current_month = datetime.now().strftime("%Y-%m")
+        month_label = datetime.now().strftime("%B %Y")
+
+        all_rows = sheet.get_all_values()
+        data_rows = all_rows[1:]
+
+        month_rows = [
+            row for row in data_rows
+            if len(row) >= 4 and row[0].strip().startswith(current_month)
+        ]
+
+        if not month_rows:
+            await update.message.reply_text("No transactions this month.", reply_markup=keyboard)
+            return
+
+        # Aggregate by category
+        totals = {}
+        for row in month_rows:
+            category = row[2].strip().lower()
+            try:
+                amount = float(row[3])
+            except ValueError:
+                continue
+            totals[category] = totals.get(category, 0) + amount
+
+        sorted_totals = sorted(totals.items(), key=lambda x: x[1], reverse=True)
+        grand_total = sum(totals.values())
+
+        lines = [f"🗓 {month_label}\n"]
+        for category, amount in sorted_totals:
+            percentage = (amount / grand_total * 100) if grand_total > 0 else 0
+            lines.append(f"• {category}: {amount:,.0f} AMD ({percentage:.1f}%)")
+        lines.append(f"\n💰 Total: {grand_total:,.0f} AMD")
+
+        await update.message.reply_text("\n".join(lines), reply_markup=keyboard)
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
@@ -380,7 +424,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "📆 This Week":
         await week_summary(update, context)
         return
-
+    if text == "🗓 This Month":
+        await month_summary(update, context)
+        return
 
 
     expense, error = parse_expense(text)
@@ -415,6 +461,7 @@ app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("today", today_summary))
 app.add_handler(CommandHandler("last5", last5))
 app.add_handler(CommandHandler("week", week_summary))
+app.add_handler(CommandHandler("month", month_summary))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Bot is running...")
