@@ -23,16 +23,26 @@ sheet = spreadsheet.sheet1
 
 # Color palette for auto-coloring rows by category
 PALETTE = [
-    {"red": 1.0,  "green": 0.85, "blue": 0.4},
-    {"red": 0.68, "green": 0.92, "blue": 0.68},
-    {"red": 0.68, "green": 0.85, "blue": 1.0},
-    {"red": 1.0,  "green": 0.6,  "blue": 0.6},
-    {"red": 0.85, "green": 0.7,  "blue": 1.0},
-    {"red": 1.0,  "green": 0.93, "blue": 0.68},
-    {"red": 1.0,  "green": 0.75, "blue": 0.6},
-    {"red": 0.6,  "green": 0.9,  "blue": 0.9},
-    {"red": 0.9,  "green": 0.75, "blue": 0.85},
-    {"red": 0.75, "green": 0.85, "blue": 0.75},
+    {"red": 1.0,  "green": 0.85, "blue": 0.4},    # amber
+    {"red": 0.68, "green": 0.92, "blue": 0.68},   # green
+    {"red": 0.68, "green": 0.85, "blue": 1.0},    # blue
+    {"red": 1.0,  "green": 0.6,  "blue": 0.6},    # red
+    {"red": 0.85, "green": 0.7,  "blue": 1.0},    # purple
+    {"red": 1.0,  "green": 0.93, "blue": 0.68},   # yellow
+    {"red": 1.0,  "green": 0.75, "blue": 0.6},    # orange
+    {"red": 0.6,  "green": 0.9,  "blue": 0.9},    # teal
+    {"red": 0.9,  "green": 0.75, "blue": 0.85},   # pink
+    {"red": 0.75, "green": 0.85, "blue": 0.75},   # sage
+    {"red": 0.7,  "green": 0.8,  "blue": 1.0},    # cornflower
+    {"red": 1.0,  "green": 0.7,  "blue": 0.85},   # rose
+    {"red": 0.8,  "green": 1.0,  "blue": 0.8},    # mint
+    {"red": 1.0,  "green": 0.9,  "blue": 0.7},    # peach
+    {"red": 0.75, "green": 0.75, "blue": 1.0},    # lavender
+    {"red": 0.65, "green": 0.95, "blue": 0.85},   # aqua
+    {"red": 1.0,  "green": 0.8,  "blue": 0.65},   # salmon
+    {"red": 0.85, "green": 0.95, "blue": 0.65},   # lime
+    {"red": 0.9,  "green": 0.85, "blue": 1.0},    # lilac
+    {"red": 0.65, "green": 0.85, "blue": 0.95},   # sky
 ]
 
 keyboard = ReplyKeyboardMarkup(
@@ -46,6 +56,41 @@ def get_category_color(category):
     hash_value = int(hashlib.md5(category.lower().encode()).hexdigest(), 16)
     index = hash_value % len(PALETTE)
     return PALETTE[index]
+
+def update_category_validation(new_category):
+    """Add new category to dropdown validation if not already present."""
+    all_rows = sheet.get_all_values()
+    existing_categories = sorted(set(
+        row[2].strip() for row in all_rows[1:] if len(row) > 2 and row[2].strip()
+    ))
+
+    if new_category.lower() not in [c.lower() for c in existing_categories]:
+        existing_categories.append(new_category)
+        existing_categories = sorted(set(existing_categories))
+
+    validation_values = [{"userEnteredValue": cat} for cat in existing_categories]
+
+    spreadsheet.batch_update({
+        "requests": [{
+            "setDataValidation": {
+                "range": {
+                    "sheetId": sheet.id,
+                    "startRowIndex": 1,
+                    "endRowIndex": 1000,
+                    "startColumnIndex": 2,
+                    "endColumnIndex": 3
+                },
+                "rule": {
+                    "condition": {
+                        "type": "ONE_OF_LIST",
+                        "values": validation_values
+                    },
+                    "showCustomUi": True,
+                    "strict": False
+                }
+            }
+        }]
+    })
 
 
 def get_today_rows():
@@ -113,6 +158,9 @@ def log_to_sheet(expense):
             }
         }]
     })
+
+    # Update dropdown validation with new category if needed
+    update_category_validation(expense["category"])
 
 
 async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
