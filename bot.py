@@ -49,7 +49,8 @@ PALETTE = [
 keyboard = ReplyKeyboardMarkup(
     [
         [KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")],
-        [KeyboardButton("📆 This Week"), KeyboardButton("🗓 This Month")]
+        [KeyboardButton("📆 This Week"), KeyboardButton("🗓 This Month")],
+        [KeyboardButton("📋 Categories")]
     ],
     resize_keyboard=True,
     is_persistent=True
@@ -226,12 +227,10 @@ def get_today_rows():
     all_rows = sheet.get_all_values()
     return [row for row in all_rows[1:] if row[0] == today]
 
-
 def get_daily_total():
     rows = get_today_rows()
     total = sum(float(row[3]) for row in rows if row[3])
     return total
-
 
 def parse_expense(text):
     parts = text.strip().split()
@@ -255,7 +254,6 @@ def parse_expense(text):
     }
 
     return expense, None
-
 
 def log_to_sheet(expense):
     now = datetime.now()
@@ -306,7 +304,6 @@ async def today_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
-
 
 async def last5(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
@@ -412,6 +409,35 @@ async def month_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
 
+async def categories(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/categories — show most used categories."""
+    try:
+        all_rows = sheet.get_all_values()
+        data_rows = all_rows[1:]
+
+        # Count usage per category
+        usage = {}
+        for row in data_rows:
+            if len(row) < 3 or not row[2].strip():
+                continue
+            category = row[2].strip().lower()
+            usage[category] = usage.get(category, 0) + 1
+
+        if not usage:
+            await update.message.reply_text("No categories found.", reply_markup=keyboard)
+            return
+
+        # Sort by usage count descending
+        sorted_usage = sorted(usage.items(), key=lambda x: x[1], reverse=True)
+
+        lines = ["📋 Your categories (by usage):\n"]
+        for category, count in sorted_usage:
+            lines.append(f"• {category} ({count}x)")
+
+        await update.message.reply_text("\n".join(lines), reply_markup=keyboard)
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
@@ -427,7 +453,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "🗓 This Month":
         await month_summary(update, context)
         return
-
+    if text == "📋 Categories":
+        await categories(update, context)
+        return
 
     expense, error = parse_expense(text)
 
@@ -462,6 +490,7 @@ app.add_handler(CommandHandler("today", today_summary))
 app.add_handler(CommandHandler("last5", last5))
 app.add_handler(CommandHandler("week", week_summary))
 app.add_handler(CommandHandler("month", month_summary))
+app.add_handler(CommandHandler("categories", categories))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Bot is running...")
