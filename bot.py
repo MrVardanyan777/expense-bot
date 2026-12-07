@@ -8,6 +8,7 @@ from google.oauth2.service_account import Credentials
 import gspread
 import os
 import json
+import hashlib
 
 TOKEN = os.getenv("TOKEN")
 SPREADSHEET_ID = os.getenv("SPREADSHEET_ID")
@@ -42,7 +43,8 @@ keyboard = ReplyKeyboardMarkup(
 
 
 def get_category_color(category):
-    index = hash(category.lower()) % len(PALETTE)
+    hash_value = int(hashlib.md5(category.lower().encode()).hexdigest(), 16)
+    index = hash_value % len(PALETTE)
     return PALETTE[index]
 
 
