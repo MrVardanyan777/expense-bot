@@ -5,6 +5,7 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, filters, ContextTypes
 from datetime import datetime
 from google.oauth2.service_account import Credentials
+from datetime import datetime, timedelta
 import gspread
 import os
 import json
@@ -46,7 +47,7 @@ PALETTE = [
 ]
 
 keyboard = ReplyKeyboardMarkup(
-    [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")]],
+    [[KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5"), KeyboardButton("📆 This Week")]],
     resize_keyboard=True,
     is_persistent=True
 )
@@ -323,6 +324,49 @@ async def last5(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
 
+async def week_summary(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/week — show total spent this week (Monday to today)."""
+    try:
+        today = datetime.now()
+        # Get Monday of current week
+        monday = today - timedelta(days=today.weekday())
+        monday_str = monday.strftime("%Y-%m-%d")
+        today_str = today.strftime("%Y-%m-%d")
+
+        all_rows = sheet.get_all_values()
+        data_rows = all_rows[1:]
+
+        # Filter rows from Monday to today
+        week_rows = [
+            row for row in data_rows
+            if len(row) >= 4 and monday_str <= row[0].strip() <= today_str
+        ]
+
+        if not week_rows:
+            await update.message.reply_text("No transactions this week.", reply_markup=keyboard)
+            return
+
+        # Aggregate by category
+        totals = {}
+        for row in week_rows:
+            category = row[2].strip().lower()
+            try:
+                amount = float(row[3])
+            except ValueError:
+                continue
+            totals[category] = totals.get(category, 0) + amount
+
+        sorted_totals = sorted(totals.items(), key=lambda x: x[1], reverse=True)
+        grand_total = sum(totals.values())
+
+        lines = [f"📅 Week of {monday.strftime('%d %b')} — {today.strftime('%d %b')}\n"]
+        for category, amount in sorted_totals:
+            lines.append(f"• {category}: {amount:,.0f} AMD")
+        lines.append(f"\n💰 Total: {grand_total:,.0f} AMD")
+
+        await update.message.reply_text("\n".join(lines), reply_markup=keyboard)
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -333,6 +377,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "🧾 Last 5":
         await last5(update, context)
         return
+    if text == "📆 This Week":
+        await week_summary(update, context)
+        return
+
+
 
     expense, error = parse_expense(text)
 
@@ -365,6 +414,7 @@ app = ApplicationBuilder().token(TOKEN).build()
 app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("today", today_summary))
 app.add_handler(CommandHandler("last5", last5))
+app.add_handler(CommandHandler("week", week_summary))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Bot is running...")
