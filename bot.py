@@ -50,7 +50,7 @@ keyboard = ReplyKeyboardMarkup(
     [
         [KeyboardButton("📅 Today"), KeyboardButton("🧾 Last 5")],
         [KeyboardButton("📆 This Week"), KeyboardButton("🗓 This Month")],
-        [KeyboardButton("📋 Categories")]
+        [KeyboardButton("📋 Categories"), KeyboardButton("🗑 Undo Last")]
     ],
     resize_keyboard=True,
     is_persistent=True
@@ -438,6 +438,66 @@ async def categories(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
 
+async def undo_last(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/undo — show last entry and ask for confirmation."""
+    try:
+        all_rows = sheet.get_all_values()
+        data_rows = all_rows[1:]
+
+        if not data_rows:
+            await update.message.reply_text("No entries to delete.", reply_markup=keyboard)
+            return
+
+        last_row = data_rows[-1]
+        date, time, category, amount = last_row[0], last_row[1], last_row[2], last_row[3]
+        note = last_row[4] if len(last_row) > 4 else ""
+        note_part = f" — {note}" if note else ""
+
+        # Store the row number to delete in context
+        context.user_data["pending_delete_row"] = len(all_rows)
+
+        confirm_keyboard = ReplyKeyboardMarkup(
+            [
+                [KeyboardButton("✅ Yes, delete it"), KeyboardButton("❌ Cancel")]
+            ],
+            resize_keyboard=True,
+            is_persistent=True
+        )
+
+        await update.message.reply_text(
+            f"🗑 Delete this entry?\n\n"
+            f"📅 {date} {time}\n"
+            f"📂 {category} — {float(amount):,.0f} AMD{note_part}",
+            reply_markup=confirm_keyboard
+        )
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}", reply_markup=keyboard)
+
+async def confirm_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle confirmation or cancellation of delete."""
+    text = update.message.text
+
+    if text == "✅ Yes, delete it":
+        row_to_delete = context.user_data.get("pending_delete_row")
+        if not row_to_delete:
+            await update.message.reply_text("Nothing to delete.", reply_markup=keyboard)
+            return
+        try:
+            sheet.delete_rows(row_to_delete)
+            context.user_data.pop("pending_delete_row", None)
+
+            # Refresh daily total column and monthly summary
+            update_daily_total_column()
+            update_monthly_summary()
+
+            await update.message.reply_text("✅ Last entry deleted.", reply_markup=keyboard)
+        except Exception as e:
+            await update.message.reply_text(f"❌ Failed to delete: {str(e)}", reply_markup=keyboard)
+
+    elif text == "❌ Cancel":
+        context.user_data.pop("pending_delete_row", None)
+        await update.message.reply_text("Cancelled. Nothing was deleted.", reply_markup=keyboard)
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
@@ -455,6 +515,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if text == "📋 Categories":
         await categories(update, context)
+        return
+    if text == "🗑 Undo Last":
+        await undo_last(update, context)
+        return
+    if text == "✅ Yes, delete it" or text == "❌ Cancel":
+        await confirm_delete(update, context)
         return
 
     expense, error = parse_expense(text)
@@ -491,6 +557,7 @@ app.add_handler(CommandHandler("last5", last5))
 app.add_handler(CommandHandler("week", week_summary))
 app.add_handler(CommandHandler("month", month_summary))
 app.add_handler(CommandHandler("categories", categories))
+app.add_handler(CommandHandler("undo", undo_last))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Bot is running...")
